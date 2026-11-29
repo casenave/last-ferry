@@ -1,11 +1,14 @@
-# Last Ferry — Walkable District + Driving (Milestone 2)
+# Last Ferry — Walkable District + Driving + Mission (Milestone 3)
 
 An original low-poly 3D harbor district at dusk. The player is a courier who can
 walk the streets between three landmarks — the **Garage**, the **Covered Market**
 and the **Ferry Terminal** — and ride a low-poly courier car.
 
-Scope of this milestone: walking, and driving one vehicle with free exploration
-(mission/ending content follows in later milestones).
+Milestone 3 adds the first story mission, **The Last Delivery**: the courier
+accepts a sealed parcel from the garage dispatcher and delivers it to the market
+recipient (the final delivery for the shopkeeper about to lose their stall — a
+setup for the next mission). Scope: one mission, free exploration, and a clear
+handoff for later missions.
 
 ## Requirements
 
@@ -47,9 +50,44 @@ output works from a nested GitHub Pages project path
 - **S / Down** — brake (or reverse once stopped)
 - **A / D / Left / Right** — steer
 - **E** — exit the car (only once the car is nearly stopped)
+- **F** — mission interaction is on-foot only
 - **R** — reset the car and driver to the road spawn and stop the car
+  (preserves mission progress)
 - The compact speed display shows km/h; the HUD shows the current mode and
   the controls relevant to that mode
+
+## Mission controls (walk mode)
+
+- **F** — interact with the mission (on foot, near the dispatcher or the recipient)
+- **R** — reset the courier to the garage spawn (preserves mission progress)
+- After completing the job, a clearly labeled **Replay Mission** action is added
+  to the HUD — it deliberately resets the mission, courier, car and HUD to the
+  starting setup without reloading the page
+
+## The Last Delivery — mission walkthrough & state transitions
+
+Objective states (held in `src/mission.js`, independent of input/rendering):
+
+1. **available** — The courier starts near the garage. Press **F** near the
+   garage dispatcher. The dispatcher hands over the sealed parcel and the HUD
+   objective updates to "Carry the parcel to the market recipient"; the world
+   beacon moves to the market recipient; the parcel appears on the courier.
+2. **carrying** — The courier may carry the parcel on foot or in the car. The
+   beacon tracks the recipient. Press **F** near the market recipient to complete;
+   a short confirmation and the recipient's hint line appear; the beacon and
+   the parcel disappear; the job is complete and free exploration resumes; the
+   Replay action appears.
+3. **complete** — Repeated F presses are inert; the recipient does not accept
+   a delivery from the car. Until the player presses **Replay Mission**, the
+   mission stays complete.
+
+Guards:
+- One press = one transition (holding a key cannot advance multiple states).
+- The recipient will not accept a delivery before the job starts, from inside
+  the car, or twice in the same run.
+- **R** is a recovery control that preserves the mission state and parcel.
+- After completion the Replay action deliberately resets mission, player, car
+  and HUD to a valid starting setup (no page reload).
 
 ## Driving rules (milestone 2)
 
@@ -66,7 +104,9 @@ output works from a nested GitHub Pages project path
 | Path | Purpose |
 | --- | --- |
 | `index.html` | HUD, canvas mount, controls overlay |
-| `src/main.js` | Renderer, camera, loop, HUD wiring, mode state (walk/drive) |
+| `src/main.js` | Renderer, camera, loop, HUD wiring, mode state (walk/drive), mission flow |
+| `src/mission.js` | **Mission definitions & state** — the story data structure (dispatcher/recipient, lines, objectives) and the explicit `available` / `carrying` / `complete` transitions with guards. Editing this is the intended way to extend the story. |
+| `src/characters.js` | Low-poly dispatcher & recipient (+ beacon marker) — built from mission definitions |
 | `src/world.js` | **World layout & collision data** — bounds, roads, landmark positions, car spawn, colliders. Editing this is the intended way to change the district. |
 | `src/world_visual.js` | Low-poly geometry built from `world.js` data |
 | `src/player.js` | Courier actor, movement (fixed-timestep, frame-rate independent), collision resolution, reset/placement |
@@ -112,6 +152,20 @@ Automated browser check (Playwright/Chromium, `scripts/check.mjs`) against the
 - the car stops when released
 - E exits near-stopped and the courier is placed beside the car
 - re-enter with E, and `R` resets the car to the road spawn and stops it
+- **mission checks (milestone 3)**:
+  - early/repeated attempts at the recipient cannot complete the job
+  - F at the dispatcher accepts the job (one press); objective, beacon, parcel
+    and dialogue update
+  - courier enters the car with E (real input), drives toward the market
+    side, exits with E (real input) — delivery flow starts on foot
+  - courier walks after exiting (real W movement)
+  - F at the recipient completes the job (one press); objective, beacon
+    hidden and parcel gone; confirmation line shown
+  - repeated attempts after completion are inert
+  - replay action resets mission, player, car and HUD (no page reload)
+  - recovery (R) during a job keeps the parcel and carrying objective
+  - the car is stopped by the market building (direct obstacle collision,
+    not just bounds)
 
 Run it yourself:
 
@@ -138,11 +192,17 @@ node scripts/check.mjs
 ## Handoff (next session)
 
 Start by checking `src/world.js` — it is the single source of layout, collision,
-landmark and car spawn data. `WORLD.carSpawn` (position + heading + footprint)
-is the vehicle spawn state the first delivery mission can use. `scripts/check.mjs`
-covers both walking and driving; do not touch it unless the layout changes.
+landmark and car spawn data. The mission state lives in `src/mission.js` as a
+data structure built around `available` / `carrying` / `complete`; extending the
+story means adding a new definition there and wiring its positions/lines/objective
+text (characters/marker are built from the definition). `scripts/check.mjs` covers
+walking, driving and the delivery flow; do not touch it unless the layout changes.
 
 Mission-ready state (for the next session):
 - courier spawn: `{ x: -42, z: -30 }`
 - car spawn: `{ x: -16, z: 3, heading: Math.PI / 2 }` (facing east, on the main road)
 - garage / market / ferry landmark positions (see Named positions above)
+- dispatcher: `{ x: -42, z: -26 }` (near the garage spawn, within F reach)
+- market recipient: `{ x: 42, z: -14 }` (clear of the market building)
+- The recipient's hint line (shopkeeper about to lose their stall) sets up the
+  next mission — ferry arrival / the rest of the route.

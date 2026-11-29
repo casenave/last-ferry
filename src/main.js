@@ -5,6 +5,8 @@ import { WORLD, safeCameraDistance } from './world.js';
 import { buildCourier, resetCourier, placeCourierAt, updateCourier, PLAYER } from './player.js';
 import { buildCar, resetCar, updateCar, carBounds, exitSpot, CAR } from './vehicle.js';
 import { makeInput } from './input.js';
+import { mission, getCurrentDef, startDeliveryJob, completeDelivery, resetMissionState } from './mission.js';
+import { buildCharacters } from './characters.js';
 
 const dom = document.getElementById('app');
 const lockNote = document.getElementById('lock-note');
@@ -16,6 +18,9 @@ const controlsPanel = document.getElementById('controls');
 const instructionsEl = document.getElementById('instructions');
 const speedEl = document.getElementById('speed');
 const modeEl = document.getElementById('mode');
+const objectiveEl = document.getElementById('objective');
+const dialogueEl = document.getElementById('dialogue');
+const replayBtn = document.getElementById('replay-btn');
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 400);
@@ -29,6 +34,26 @@ dom.appendChild(renderer.domElement);
 buildDistrict(scene);
 scene.add(buildCourier());
 scene.add(buildCar());
+
+// Story characters (dispatcher at the garage, recipient at the market)
+const { dispatcher, recipient, marker } = buildCharacters(scene);
+
+// Parcel carried by the courier (visible only when the job is in progress)
+let parcel = null;
+function ensureParcel() {
+  if (parcel || !PLAYER.group) return;
+  parcel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.4, 0.45),
+    new THREE.MeshLambertMaterial({ color: 0xd9b45a })
+  );
+  parcel.position.set(0, 2.05, -0.45);
+  parcel.visible = false;
+  PLAYER.group.add(parcel);
+}
+ensureParcel();
+function setParcelVisible(v) {
+  if (parcel) parcel.visible = v;
+}
 
 // Landmark label sprites
 function makeLabel(text) {
@@ -66,15 +91,94 @@ function showHint(text, ms = 2200) {
   showHint._t = setTimeout(() => hint.classList.remove('visible'), ms);
 }
 
+function updateObjective() {
+  const def = getCurrentDef();
+  objectiveEl.textContent = def.objective[mission.state];
+  // Beacon follows the current objective; hidden when the job is complete
+  const target = mission.state === 'available' ? def.dispatcher : (mission.state === 'carrying' ? def.recipient : null);
+  marker.visible = target !== null;
+  if (target) marker.position.set(target.x, 0, target.z);
+  // Parcel visible only while carrying
+  setParcelVisible(mission.state === 'carrying');
+  replayBtn.style.display = mission.state === 'complete' ? 'inline-block' : 'none';
+}
+
 function updateHUD() {
   modeEl.textContent = mode === 'walk' ? 'On foot' : 'Driving';
   speedEl.textContent = mode === 'drive' ? `${Math.abs(CAR.speed * 3.6).toFixed(0)} km/h` : '';
   instructionsEl.innerHTML = mode === 'walk'
-    ? `<b>WASD / Arrows</b> — walk<br><b>Mouse</b> — look &nbsp; <b>Click scene</b> — capture<br><b>E</b> — enter car (near it)<br><b>R</b> — reset to garage`
-    : `<b>W / Up</b> — accelerate &nbsp; <b>S / Down</b> — brake / reverse<br><b>A,D / Left,Right</b> — steer &nbsp; <b>E</b> — exit car (when stopped)<br><b>R</b> — reset driving`;
+    ? `<b>WASD / Arrows</b> — walk<br><b>Mouse</b> — look &nbsp; <b>Click scene</b> — capture<br><b>E</b> — enter car (near it)<br><b>F</b> — mission interaction (near the dispatcher / recipient)<br><b>R</b> — reset to garage (preserves mission)`
+    : `<b>W / Up</b> — accelerate &nbsp; <b>S / Down</b> — brake / reverse<br><b>A,D / Left,Right</b> — steer &nbsp; <b>E</b> — exit car (when stopped)<br><b>F</b> — mission interaction is on-foot only<br><b>R</b> — reset driving (preserves mission)`;
   resetBtn.textContent = mode === 'walk' ? 'Reset to Garage (R)' : 'Reset driving (R)';
   modeEl.style.color = mode === 'walk' ? '#9fd4ff' : '#ffc75e';
+  updateObjective();
 }
+
+function showDialogue(text, ms = 5200) {
+  dialogueEl.textContent = text;
+  dialogueEl.classList.add('visible');
+  clearTimeout(showDialogue._t);
+  showDialogue._t = setTimeout(() => dialogueEl.classList.remove('visible'), ms);
+}
+
+const INTERACT_REACH = 4.5;
+function missionTarget() {
+  const def = getCurrentDef();
+  if (mission.state === 'available') return { ...def.dispatcher, kind: 'dispatcher' };
+  if (mission.state === 'carrying') return { ...def.recipient, kind: 'recipient' };
+  return null;
+}
+function distanceTo(t) {
+  return Math.hypot(PLAYER.pos.x - t.x, PLAYER.pos.z - t.z);
+}
+function missionInteract() {
+  const def = getCurrentDef();
+  if (mode !== 'walk') {
+    showDialogue(def.lines.acceptFromCar, 3000);
+    return;
+  }
+  if (mission.state === 'complete') {
+    showDialogue('Job already complete — use the Replay action to run it again.', 3000);
+    return;
+  }
+  const target = missionTarget();
+  const d = distanceTo(target);
+  if (d > INTERACT_REACH) {
+    showDialogue(mission.state === 'available' ? def.lines.notStarted : 'Parcel in hand — head to the market recipient.', 3000);
+    return;
+  }
+  if (mission.state === 'available') {
+    const r = startDeliveryJob();
+    if (r.ok) {
+      showDialogue(r.reason === 'started' ? def.lines.accept : def.lines.started, 5200);
+      updateHUD();
+    } else {
+      showDialogue(def.lines.alreadyCarrying, 3000);
+    }
+  } else {
+    const r = completeDelivery();
+    if (r.ok) {
+      showDialogue(`${def.recipient.line} Delivery complete!`, 6000);
+      updateHUD();
+    } else {
+      showDialogue(def.lines.notStarted, 3000);
+    }
+  }
+}
+
+function replayMission() {
+  resetMissionState();
+  placeCourierAt(WORLD.landmarks.garage.spawn.x, WORLD.landmarks.garage.spawn.z);
+  mode = 'walk';
+  PLAYER.group.visible = true;
+  resetCar();
+  dialogueEl.classList.remove('visible');
+  hint.classList.remove('visible');
+  updateHUD();
+  showHint('Mission reset — The Last Delivery is available again', 2600);
+}
+
+replayBtn.addEventListener('click', () => replayMission());
 
 function nearCar() {
   const dx = PLAYER.pos.x - CAR.pos.x, dz = PLAYER.pos.z - CAR.pos.z;
@@ -110,9 +214,13 @@ function toggleExitCar() {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;   // hold key: no repeated missions/actions
   if (e.code === 'KeyE') {
     if (mode === 'walk') toggleEnterCar();
     else toggleExitCar();
+  }
+  if (e.code === 'KeyF') {
+    missionInteract();
   }
   if (e.code === 'KeyR') reset();
 });
@@ -228,7 +336,14 @@ window.addEventListener('resize', () => {
 // Reset button label
 resetBtn.textContent = 'Reset to Garage (R)';
 updateHUD();
-window.__LAST_FERRY = { PLAYER, CAR, WORLD, reset, input, updateHUD, exitSpot, getMode: () => mode, toggleEnterCar, toggleExitCar };
+window.__LAST_FERRY = { PLAYER, CAR, WORLD, reset, input, updateHUD, exitSpot, getMode: () => mode, toggleEnterCar, toggleExitCar,
+  mission: () => ({ state: mission.state, id: mission.id }),
+  goal: () => getCurrentDef(),
+  setParcelVisible, replayMission,
+  parcelVisible: () => parcel ? parcel.visible : false,
+  markerPos: () => marker.position.toArray(),
+  markerVisible: () => marker.visible,
+  getMode: () => mode };
 
 console.log('Last Ferry — walk + drive milestone');
 console.log('Landmarks:', Object.keys(WORLD.landmarks).join(', '), '| Car spawn:', WORLD.carSpawn.x, WORLD.carSpawn.z);
