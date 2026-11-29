@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Last Ferry — Walkable District</title>
+<style>
+  :root { --amber: #ffc75e; --ink: #ffe9c0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1426; }
+  #app { position: fixed; inset: 0; }
+  #app canvas { display: block; }
+  #hud {
+    position: fixed; top: 14px; left: 14px; right: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+    pointer-events: none; font-family: Georgia, serif; z-index: 10;
+    color: var(--ink);
+  }
+  #title {
+    font-size: 22px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--amber); text-shadow: 0 2px 6px #000;
+  }
+  #subtitle { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.8; }
+  #lock-note {
+    background: rgba(20,14,30,0.72); border: 1px solid var(--amber);
+    padding: 8px 12px; font-size: 13px; letter-spacing: 1px; border-radius: 4px;
+  }
+  #controls {
+    background: rgba(20,14,30,0.72); border: 1px solid rgba(255,199,94,0.35);
+    padding: 10px 14px; font-size: 12.5px; line-height: 1.75; border-radius: 6px;
+    pointer-events: auto; max-width: 520px;
+  }
+  #controls b { color: var(--amber); }
+  #controls button { pointer-events: auto; }
+  #buttons { display: flex; gap: 8px; align-items: center; }
+  button {
+    font-family: Georgia, serif; font-size: 12px; letter-spacing: 1px;
+    background: rgba(255,199,94,0.14); color: var(--ink);
+    border: 1px solid var(--amber); border-radius: 5px; padding: 6px 12px;
+    cursor: pointer; transition: background 0.15s;
+  }
+  button:hover { background: rgba(255,199,94,0.3); }
+  button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  #lock-status { font-size: 11px; opacity: 0.8; letter-spacing: 1px; }
+  #hint {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: rgba(20,14,30,0.85); border: 1px solid var(--amber);
+    padding: 8px 18px; border-radius: 6px; font-family: Georgia, serif;
+    color: var(--ink); letter-spacing: 2px; font-size: 13px; text-transform: uppercase;
+    opacity: 0; transition: opacity 0.4s; pointer-events: none; z-index: 10;
+  }
+  #hint.visible { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="hud">
+  <div id="title">Last Ferry</div>
+  <div id="subtitle">Walkable District — Dusk</div>
+  <div id="lock-note"><b>Click the scene</b> (or Capture Mouse) to capture the mouse. Press <b>Esc</b> or Capture button to release.</div>
+  <div id="controls">
+    <div id="buttons">
+      <button id="capture-btn" type="button">Capture Mouse</button>
+      <button id="reset-btn" type="button">Reset to Garage (R)</button>
+      <span id="lock-status">Mouse released</span>
+    </div>
+    <div style="margin-top:8px;">
+      <b>WASD / Arrow keys</b> — walk<br>
+      <b>Mouse</b> — look / camera<br>
+      <b>R</b> — reset to garage<br>
+      <b>Click scene</b> — capture mouse
+    </div>
+  </div>
+</div>
+<div id="hint"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
