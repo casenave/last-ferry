@@ -52,8 +52,8 @@ export const MISSION_DEFS = [
   {
     id: 'last-ferry',
     title: 'The Last Ferry',
-    clerk: { id: 'ferry-clerk', x: -4, z: 40, name: 'Ferry Clerk' },
-    representative: { id: 'market-representative', x: 7, z: 42, name: 'Market Representative' },
+    clerk: { id: 'ferry-clerk', x: -4, z: 35, name: 'Ferry Clerk' },
+    representative: { id: 'market-representative', x: 4, z: 35, name: 'Market Representative' },
     lines: {
       clerkAsked: 'The clerk will submit the documents before departure — you have until the first ferry crosses.',
       repAsked: 'The representative will use the documents to demand a public hearing — it’s worth more to the market.',

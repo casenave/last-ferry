@@ -95,7 +95,7 @@ log(!st.parcel && st.closure, 'parcel gone, closure remains visible at the termi
 log(st.dialogue.length > 20, 'document reveal dialogue shown', `"${st.dialogue.slice(0, 60)}..."`);
 
 // --- Mission 3: representative epilogue (choice 1) ---
-await teleport(7, 42);
+await teleport(4, 35);
 await F();
 await page.waitForTimeout(400);
 st = await m();
@@ -132,7 +132,7 @@ st = await m();
 log(st.mission.id === 'last-ferry' && st.mission.state === 'available',
   'campaign redone to the terminal', `id=${st.mission.id} state=${st.mission.state}`);
 log(st.closure, 'closure re-activated independently of route navigation');
-await teleport(-4, 40);
+await teleport(-4, 35);
 await F();
 await page.waitForTimeout(400);
 st = await m();

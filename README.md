@@ -151,7 +151,7 @@ All values in meters, located in `src/world.js` and `src/mission.js`:
 
 ### Characters
 - Dispatcher `(-42, -26)` · Market recipient `(42, -14)` · Shopkeeper `(46, 10)` ·
-  Ferry clerk `(-4, 40)` · Market representative `(7, 42)`
+  Ferry clerk `(-4, 35)` · Market representative `(4, 35)` (open plaza in front of the terminal wings)
 
 ### Courier car
 - `WORLD.carSpawn.x = -16`, `z = 3`, heading = `Math.PI / 2`
