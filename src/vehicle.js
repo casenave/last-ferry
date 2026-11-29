@@ -145,7 +145,7 @@ export function updateCar(dt, input) {
   // Steering: tighter at low speed, gentler at high speed; sign follows reverse
   if (Math.abs(CAR.speed) > 0.15) {
     const rate = 1.7 / (1 + Math.abs(CAR.speed) * 0.11);
-    CAR.heading += CAR.steer * rate * dt * Math.sign(CAR.speed);
+    CAR.heading -= CAR.steer * rate * dt * Math.sign(CAR.speed);
   }
 
   // Move
