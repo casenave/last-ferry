@@ -15,6 +15,14 @@ export const WORLD = {
     main: { x: 0, z: 0, w: 128, d: 12 },   // east-west road
     cross: { x: 0, z: 0, w: 12, d: 128 },  // north-south road
   },
+  // Courier car spawn: clear stretch of the east-west road near the garage.
+  // heading: 0 = facing +Z (south); math.PI/2 = facing east (+X).
+  carSpawn: {
+    x: -16,
+    z: 3,
+    heading: Math.PI / 2,
+    footprint: { width: 2.2, length: 4.6 }, // meters
+  },
   landmarks: {
     garage: {
       id: 'garage', name: 'Garage',
@@ -57,9 +65,11 @@ export function spawnPoint() {
 }
 
 // Simple axis-aligned circle-vs-AABB push-out; returns correction vector.
-export function resolveCollision(px, pz, radius) {
+// [extraBoxes] are dynamic boxes (e.g. the car) that should be treated the same.
+export function resolveCollision(px, pz, radius, extraBoxes) {
   let dx = 0, dz = 0;
-  for (const b of WORLD.colliders) {
+  const boxes = WORLD.colliders.concat(extraBoxes ? extraBoxes : []);
+  for (const b of boxes) {
     const minX = b.x - b.w / 2, maxX = b.x + b.w / 2;
     const minZ = b.z - b.d / 2, maxZ = b.z + b.d / 2;
     const cx = Math.max(minX, Math.min(px, maxX));

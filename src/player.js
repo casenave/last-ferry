@@ -59,11 +59,19 @@ export function resetCourier() {
   }
 }
 
-export function updateCourier(dt, input) {
+export function placeCourierAt(x, z) {
+  PLAYER.pos.set(x, 0, z);
+  PLAYER.vel.set(0, 0, 0);
+  if (PLAYER.group) {
+    PLAYER.group.position.set(x, 0, z);
+    PLAYER.group.rotation.y = 0;
+  }
+}
+
+export function updateCourier(dt, input, extraBoxes) {
   const forward = (input.up ? 1 : 0) - (input.down ? 1 : 0);
   const side = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
-  // Camera-relative movement direction. input.cameraDir = forward (x,z).
   const f = input.cameraDir;
   let dirX = f.x * forward + (-f.z) * side;
   let dirZ = f.z * forward + (f.x) * side;
@@ -86,7 +94,7 @@ export function updateCourier(dt, input) {
 
   let px = PLAYER.pos.x + PLAYER.vel.x * dt;
   let pz = PLAYER.pos.z + PLAYER.vel.z * dt;
-  const corr = resolveCollision(px, pz, PLAYER.radius);
+  const corr = resolveCollision(px, pz, PLAYER.radius, extraBoxes);
   px += corr.dx; pz += corr.dz;
   const clamped = clampToBounds(px, pz, PLAYER.radius);
   px = clamped.x; pz = clamped.z;

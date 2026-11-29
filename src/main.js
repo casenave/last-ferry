@@ -1,17 +1,21 @@
-// Dusk harbor district — Last Ferry (walkable milestone)
+// Dusk harbor district — Last Ferry (walkable + driving milestone)
 import * as THREE from 'three';
 import { buildDistrict } from './world_visual.js';
 import { WORLD, safeCameraDistance } from './world.js';
-import { buildCourier, resetCourier, updateCourier, PLAYER } from './player.js';
+import { buildCourier, resetCourier, placeCourierAt, updateCourier, PLAYER } from './player.js';
+import { buildCar, resetCar, updateCar, carBounds, exitSpot, CAR } from './vehicle.js';
 import { makeInput } from './input.js';
 
 const dom = document.getElementById('app');
-const overlay = document.getElementById('hud');
 const lockNote = document.getElementById('lock-note');
 const resetBtn = document.getElementById('reset-btn');
 const captureBtn = document.getElementById('capture-btn');
 const lockStatus = document.getElementById('lock-status');
 const hint = document.getElementById('hint');
+const controlsPanel = document.getElementById('controls');
+const instructionsEl = document.getElementById('instructions');
+const speedEl = document.getElementById('speed');
+const modeEl = document.getElementById('mode');
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 400);
@@ -24,6 +28,7 @@ dom.appendChild(renderer.domElement);
 
 buildDistrict(scene);
 scene.add(buildCourier());
+scene.add(buildCar());
 
 // Landmark label sprites
 function makeLabel(text) {
@@ -51,10 +56,68 @@ for (const lm of Object.values(WORLD.landmarks)) {
 
 const { input, getYaw, getPitch, requestCapture, release } = makeInput(dom);
 
-captureBtn.addEventListener('click', (e) => { e.stopPropagation(); if (input.pointerLocked) release(); else requestCapture(); });
+// --- Mode state ---
+let mode = 'walk';   // 'walk' | 'drive'
+
+function showHint(text, ms = 2200) {
+  hint.textContent = text;
+  hint.classList.add('visible');
+  clearTimeout(showHint._t);
+  showHint._t = setTimeout(() => hint.classList.remove('visible'), ms);
+}
+
+function updateHUD() {
+  modeEl.textContent = mode === 'walk' ? 'On foot' : 'Driving';
+  speedEl.textContent = mode === 'drive' ? `${Math.abs(CAR.speed * 3.6).toFixed(0)} km/h` : '';
+  instructionsEl.innerHTML = mode === 'walk'
+    ? `<b>WASD / Arrows</b> — walk<br><b>Mouse</b> — look &nbsp; <b>Click scene</b> — capture<br><b>E</b> — enter car (near it)<br><b>R</b> — reset to garage`
+    : `<b>W / Up</b> — accelerate &nbsp; <b>S / Down</b> — brake / reverse<br><b>A,D / Left,Right</b> — steer &nbsp; <b>E</b> — exit car (when stopped)<br><b>R</b> — reset driving`;
+  resetBtn.textContent = mode === 'walk' ? 'Reset to Garage (R)' : 'Reset driving (R)';
+  modeEl.style.color = mode === 'walk' ? '#9fd4ff' : '#ffc75e';
+}
+
+function nearCar() {
+  const dx = PLAYER.pos.x - CAR.pos.x, dz = PLAYER.pos.z - CAR.pos.z;
+  return Math.hypot(dx, dz) < 5.6;
+}
+
+function toggleEnterCar() {
+  if (mode !== 'walk' || !nearCar()) return;   // one press, one transition
+  PLAYER.group.visible = false;
+  hint.classList.remove('visible');
+  mode = 'drive';
+  updateHUD();
+}
+
+function toggleExitCar() {
+  if (mode !== 'drive') return;
+  if (Math.abs(CAR.speed) > 0.9) {
+    showHint('Slow down first — pull the car to a stop to exit');
+    return;
+  }
+  const spot = exitSpot();
+  if (!spot) {
+    showHint('No clear spot beside the car — keep it parked or drive away');
+    return;
+  }
+  placeCourierAt(spot.x, spot.z);
+  PLAYER.group.visible = true;
+  mode = 'walk';
+  updateHUD();
+  hint.classList.remove('visible');
+  // Face player toward the car
+  PLAYER.group.rotation.y = Math.atan2(CAR.pos.x - spot.x, CAR.pos.z - spot.z);
+}
+
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyR') { reset(); }
+  if (e.code === 'KeyE') {
+    if (mode === 'walk') toggleEnterCar();
+    else toggleExitCar();
+  }
+  if (e.code === 'KeyR') reset();
 });
+
+captureBtn.addEventListener('click', (e) => { e.stopPropagation(); if (input.pointerLocked) release(); else requestCapture(); });
 resetBtn.addEventListener('click', () => reset());
 window.addEventListener('pointerlockchange-ui', (e) => {
   lockNote.style.display = e.detail ? 'none' : 'block';
@@ -62,45 +125,95 @@ window.addEventListener('pointerlockchange-ui', (e) => {
 });
 
 function reset() {
-  resetCourier();
-  hint.textContent = 'Reset to the Garage';
-  hint.classList.add('visible');
-  setTimeout(() => { hint.classList.remove('visible'); }, 2200);
+  if (mode === 'drive') {
+    resetCar();
+    showHint('Car reset to road spawn');
+  } else {
+    resetCourier();
+    showHint('Reset to the Garage');
+  }
+  updateHUD();
 }
 
-// Fixed-ish timestep: clamp delta, use dt directly (frame-rate independent)
+// Keyboard-relative forward direction for walking (camera-facing)
+// and car driving are independent systems.
 let last = performance.now();
-let elapsed = 0;
+let camPos = new THREE.Vector3();
+let camInit = false;
+const camTarget = new THREE.Vector3();
+
+// Fixed-timestep simulation for stable movement across frame rates.
+const STEP = 1 / 120;   // sim step in seconds
+let acc = 0;
 
 function tick() {
   requestAnimationFrame(tick);
   const now = performance.now();
-  let dt = Math.min(0.05, (now - last) / 1000);
+  let dt = (now - last) / 1000;
   last = now;
-  elapsed += dt;
+  dt = Math.min(dt, 1 / 5);           // clamp stall; cap prevents spiral of death
+  acc += dt;
 
-  // Camera-relative forward direction
-  const yaw = getYaw();
+
+  const yaw = getYaw(), pitch = getPitch();
   const sin = Math.sin(yaw), cos = Math.cos(yaw);
+
+  // Interaction hint
+  if (mode === 'walk') {
+    if (nearCar()) {
+      const d = Math.hypot(PLAYER.pos.x - CAR.pos.x, PLAYER.pos.z - CAR.pos.z);
+      hint.textContent = `Car nearby — press E to enter (${d.toFixed(1)}m)`;
+      hint.classList.add('visible');
+    }
+  }
+
   input.cameraDir = { x: -sin, z: -cos };
 
-  updateCourier(dt, input);
+  // Fixed steps: movement/collision runs at a constant step rate
+  while (acc >= STEP) {
+    if (mode === 'walk') {
+      updateCourier(STEP, input, [carBounds()]);
+    } else {
+      updateCar(STEP, input);
+    }
+    acc -= STEP;
+  }
 
-  // Camera positioning (third-person)
-  const pitch = getPitch(), dist = 9.5;
-  const height = dist * Math.sin(pitch);
-  const horiz = dist * Math.cos(pitch);
-  const px = PLAYER.pos.x + sin * horiz;
-  const pz = PLAYER.pos.z + cos * horiz;
-  const safeDist = safeCameraDistance({ x: PLAYER.pos.x, z: PLAYER.pos.z }, { x: px, z: pz }, horiz, 1.0);
-  const camX = PLAYER.pos.x + sin * safeDist;
-  const camZ = PLAYER.pos.z + cos * safeDist;
-  const camY = 1.6 + height * (safeDist / horiz);
-  camera.position.set(camX, camY, camZ);
-  camera.lookAt(PLAYER.pos.x, 1.6, PLAYER.pos.z);
+  // Camera target & offset
+  const targetPos = mode === 'walk' ? PLAYER.pos : CAR.pos;
+  const baseDist = mode === 'walk' ? 9.5 : 12.5;
+  const targetHeight = mode === 'walk' ? 1.6 : 2.2;
 
+  const horiz = baseDist * Math.cos(pitch);
+  const height = baseDist * Math.sin(pitch);
+
+  // Camera-forward direction is opposite of offset dir (offset behind camera)
+  const safeDist = safeCameraDistance(
+    { x: targetPos.x, z: targetPos.z },
+    { x: targetPos.x + sin * horiz, z: targetPos.z + cos * horiz },
+    horiz, 1.0
+  );
+  camPos.set(
+    targetPos.x + sin * safeDist,
+    targetHeight + height * (safeDist / horiz),
+    targetPos.z + cos * safeDist
+  );
+  camTarget.set(targetPos.x, targetHeight, targetPos.z);
+
+  if (!camInit) { camera.position.copy(camPos); camInit = true; }
+  const ease = 1 - Math.exp(-dt * 7);
+  camera.position.lerp(camPos, ease);
+  camera.lookAt(camTarget);
+
+  // Face labels toward camera
   for (const o of scene.children) {
     if (o.userData && o.userData.isLabel) o.lookAt(camera.position);
+  }
+
+  // Speed readout + hint refresh
+  if (mode === 'drive') {
+    const spd = Math.abs(CAR.speed * 3.6);
+    if (speedEl.textContent !== `${spd.toFixed(0)} km/h`) speedEl.textContent = `${spd.toFixed(0)} km/h`;
   }
 
   renderer.render(scene, camera);
@@ -112,13 +225,12 @@ window.addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-// Trackpad/touch fallback: tap captures focus
-dom.addEventListener('touchstart', () => release(), { passive: true });
-
+// Reset button label
 resetBtn.textContent = 'Reset to Garage (R)';
-window.__LAST_FERRY = { PLAYER, WORLD, reset, input };
+updateHUD();
+window.__LAST_FERRY = { PLAYER, CAR, WORLD, reset, input, updateHUD, exitSpot, getMode: () => mode, toggleEnterCar, toggleExitCar };
 
-console.log('Last Ferry — walkable district milestone');
-console.log('Landmarks:', Object.keys(WORLD.landmarks).join(', '));
+console.log('Last Ferry — walk + drive milestone');
+console.log('Landmarks:', Object.keys(WORLD.landmarks).join(', '), '| Car spawn:', WORLD.carSpawn.x, WORLD.carSpawn.z);
 
 tick();

@@ -42,6 +42,8 @@
   button:hover { background: rgba(255,199,94,0.3); }
   button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
   #lock-status { font-size: 11px; opacity: 0.8; letter-spacing: 1px; }
+  #mode { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #9fd4ff; }
+  #speed { font-size: 26px; font-weight: bold; color: var(--amber); font-family: Georgia, serif; min-height: 30px; }
   #hint {
     position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
     background: rgba(20,14,30,0.85); border: 1px solid var(--amber);
@@ -57,6 +59,8 @@
 <div id="hud">
   <div id="title">Last Ferry</div>
   <div id="subtitle">Walkable District — Dusk</div>
+  <div id="mode">On foot</div>
+  <div id="speed"></div>
   <div id="lock-note"><b>Click the scene</b> (or Capture Mouse) to capture the mouse. Press <b>Esc</b> or Capture button to release.</div>
   <div id="controls">
     <div id="buttons">
@@ -64,12 +68,7 @@
       <button id="reset-btn" type="button">Reset to Garage (R)</button>
       <span id="lock-status">Mouse released</span>
     </div>
-    <div style="margin-top:8px;">
-      <b>WASD / Arrow keys</b> — walk<br>
-      <b>Mouse</b> — look / camera<br>
-      <b>R</b> — reset to garage<br>
-      <b>Click scene</b> — capture mouse
-    </div>
+    <div id="instructions" style="margin-top:8px;"></div>
   </div>
 </div>
 <div id="hint"></div>
