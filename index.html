@@ -58,6 +58,16 @@
   }
   #dialogue.visible { opacity: 1; }
   #replay-btn { display: none; margin-top: 6px; }
+  #restart-btn { display: none; margin-top: 6px; }
+  #ending {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -52%);
+    background: rgba(20,14,30,0.92); border: 1px solid var(--amber); border-radius: 10px;
+    padding: 18px 24px; max-width: 780px; text-align: center; z-index: 20;
+    opacity: 0; pointer-events: none; transition: opacity 0.4s; font-family: Georgia, serif;
+  }
+  #ending.visible { opacity: 1; pointer-events: auto; }
+  #ending .ending-title { color: var(--amber); letter-spacing: 4px; text-transform: uppercase; font-size: 20px; margin-bottom: 8px; }
+  #epilogue-text { color: var(--ink); font-size: 16px; line-height: 1.7; margin-bottom: 14px; }
   #hint {
     position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
     background: rgba(20,14,30,0.85); border: 1px solid var(--amber);
@@ -83,12 +93,18 @@
       <button id="reset-btn" type="button">Reset to Garage (R)</button>
       <span id="lock-status">Mouse released</span>
       <button id="replay-btn" type="button">Replay Mission</button>
+      <button id="restart-btn" type="button">Restart Story</button>
     </div>
     <div id="instructions" style="margin-top:8px;"></div>
   </div>
 </div>
 <div id="dialogue"></div>
 <div id="hint"></div>
+<div id="ending">
+  <div class="ending-title">The Last Ferry</div>
+  <div id="epilogue-text"></div>
+  <button id="ending-restart-btn" type="button">Restart Story</button>
+</div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

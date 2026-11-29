@@ -291,7 +291,10 @@ log(!delivered.parcelVisible, 'parcel returned to completion (no longer visible)
 log(delivered.dialogueVisible && delivered.dialogue.length > 10, 'recipient confirmation line shown',
   `"${delivered.dialogue.slice(0, 70)}..."`);
 
-// Repeated attempts after completion must not re-transition or reset it
+// Repeated attempts after completion must not re-transition or reset it —
+// the job stays complete (checked away from the recipient; the ask at the
+// market recipient starts the next mission and is asserted in the campaign check)
+await page.evaluate(() => { window.__LAST_FERRY.PLAYER.pos.set(-42, 0, -30); });
 await page.keyboard.press('KeyF');
 await page.waitForTimeout(200);
 await page.keyboard.press('KeyF');

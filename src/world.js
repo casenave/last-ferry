@@ -68,7 +68,7 @@ export function spawnPoint() {
 // [extraBoxes] are dynamic boxes (e.g. the car) that should be treated the same.
 export function resolveCollision(px, pz, radius, extraBoxes) {
   let dx = 0, dz = 0;
-  const boxes = WORLD.colliders.concat(extraBoxes ? extraBoxes : []);
+  const boxes = getColliderBoxes().concat(extraBoxes ? extraBoxes : []);
   for (const b of boxes) {
     const minX = b.x - b.w / 2, maxX = b.x + b.w / 2;
     const minZ = b.z - b.d / 2, maxZ = b.z + b.d / 2;
@@ -114,7 +114,7 @@ export function safeCameraDistance(from, to, maxDist, radius) {
     const px = from.x + dir.x * d;
     const pz = from.z + dir.z * d;
     let hit = false;
-    for (const b of WORLD.colliders) {
+    for (const b of getColliderBoxes()) {
       const minX = b.x - b.w / 2 - radius, maxX = b.x + b.w / 2 + radius;
       const minZ = b.z - b.d / 2 - radius, maxZ = b.z + b.d / 2 + radius;
       if (px > minX && px < maxX && pz > minZ && pz < maxZ) { hit = true; break; }
@@ -122,4 +122,29 @@ export function safeCameraDistance(from, to, maxDist, radius) {
     if (!hit) return d;
   }
   return 1.2;
+}
+
+// --- Road closure (Mission 2) ---
+// A visible, working barrier placed across the main east-west road after the
+// first delivery is done. It is toggled at runtime; active colliders are part
+// of the shared collision list so walking, driving and the camera all see it.
+export const ROAD_CLOSURE = { x: 41, z: 0, w: 3.5, d: 13.5 }; // barrier across the main road
+
+const dynamicColliders = [];
+
+export function setRoadClosure(active) {
+  dynamicColliders.length = 0;
+  if (active) dynamicColliders.push({ ...ROAD_CLOSURE });
+}
+
+export function getDynamicColliders() {
+  return dynamicColliders.slice();
+}
+
+export function getColliderBoxes() {
+  return WORLD.colliders.concat(dynamicColliders);
+}
+
+export function isRoadClosureActive() {
+  return dynamicColliders.length > 0;
 }

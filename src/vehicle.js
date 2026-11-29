@@ -1,7 +1,7 @@
 // Low-poly courier car: build, arcade-style update, reset.
 // Reuses the same collision helpers as the walking courier.
 import * as THREE from 'three';
-import { WORLD, clampToBounds } from './world.js';
+import { WORLD, clampToBounds, getColliderBoxes } from './world.js';
 
 const SPAWN = WORLD.carSpawn;
 
@@ -33,7 +33,7 @@ function carCircles() {
 
 function circleVsBoxes(cx, cz, radius) {
   let dx = 0, dz = 0;
-  for (const b of WORLD.colliders) {
+  for (const b of getColliderBoxes()) {
     const minX = b.x - b.w / 2, maxX = b.x + b.w / 2;
     const minZ = b.z - b.d / 2, maxZ = b.z + b.d / 2;
     const px = Math.max(minX, Math.min(cx, maxX));
@@ -205,7 +205,7 @@ export function exitSpot() {
     const b = clampToBounds(c.x, c.z, 0.7);
     // Clear of static buildings?
     let hit = false;
-    for (const box of WORLD.colliders) {
+    for (const box of getColliderBoxes()) {
       if (c.x > box.x - box.w / 2 - 0.75 && c.x < box.x + box.w / 2 + 0.75 &&
           c.z > box.z - box.d / 2 - 0.75 && c.z < box.z + box.d / 2 + 0.75) { hit = true; break; }
     }
